@@ -1,0 +1,61 @@
+# ─── Chess eval, non-reasoning models ────────────────────────────────
+# Same env config as config.yaml; only chat_config differs.
+# Use this preset for: gpt-4o-mini, gpt-4o, Claude (Haiku/Sonnet), Qwen.
+defaults:
+  - ../../../vagen/configs/eval_default
+
+fileroot: ${oc.env:VAGEN_REPO,/workspace/VAGEN}/eval_runs/chess
+
+envs:
+  - name: Chess
+    n_envs: 64
+    tag_id: chess_test
+    split: test
+    seed: [10000, 10064, 1]
+    max_turns: 6
+
+    config:
+      # ----- Puzzle source (Lichess CSV) -----
+      puzzles_csv: datasets/puzzles.csv
+      min_rating: 600
+      max_rating: 1500
+      max_solution_plies: 6
+
+      # ----- Engine -----
+      stockfish_path: /usr/games/stockfish
+      engine_depth: 8
+      engine_time_limit_s: 0.05
+
+      # ----- Episode -----
+      max_plies: 12
+      render_mode: vision
+      # Eval-only: emit two images per step (post-agent + post-opponent).
+      # See config.yaml for why it's off in train/val.
+      multi_image_per_step: true
+
+      # ----- Reward shaping (mirrors train/val and config.yaml) -----
+      format_reward: 0.05
+      legal_move_reward: 0.1
+      illegal_move_penalty: -0.5
+      mate_bonus: 2.0
+      solution_match_bonus: 0.5
+      advantage_bonus_max: 1.0
+      advantage_scale_cp: 300
+
+    chat_config:
+      # Non-reasoning chat models. Do NOT add reasoning_effort here — chat
+      # models reject it. Do NOT add top_p here — Claude rejects requests
+      # with both temperature and top_p set.
+      temperature: 0
+      max_tokens: 1024
+
+experiment:
+  dump_dir: ${fileroot}/default
+  default_max_turns: 6
+
+run:
+  backend: "openai"                     # default to openai for chat models
+  base_seed: 0
+  max_concurrent_jobs: 2                # tighter to stay under TPM
+  resume: skip_completed
+  live_summary: true

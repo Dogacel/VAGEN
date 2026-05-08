@@ -9,6 +9,9 @@ setup(
         "gymnasium",
         "gymnasium[toy-text]",
         "uvicorn<0.41",
+        "chess",
+        "cairosvg",
+        "fire",
     ],
     python_requires=">=3.10",
 )

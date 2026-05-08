@@ -1,0 +1,68 @@
+# ─── Chess eval, Qwen3-VL family ─────────────────────────────────────
+# Same env config as config.yaml; chat_config differs:
+#   - temperature > 0 (Qwen3 explicitly recommends against greedy decode;
+#     it falls into repetition loops on chess prompts at temp=0).
+#   - chat_template_kwargs.enable_thinking=false so we don't conflict with
+#     our prompt-driven <think>/<answer> format. With Qwen3's native
+#     thinking mode on, the template auto-prepends <think>\n and the model
+#     emits malformed nested thinking blocks.
+#   - repetition_penalty as a belt-and-suspenders against loops.
+defaults:
+  - ../../../vagen/configs/eval_default
+
+fileroot: ${oc.env:VAGEN_REPO,/workspace/VAGEN}/eval_runs/chess
+
+envs:
+  - name: Chess
+    n_envs: 64
+    tag_id: chess_test
+    split: test
+    seed: [10000, 10064, 1]
+    max_turns: 6
+
+    config:
+      puzzles_csv: datasets/puzzles.csv
+      min_rating: 600
+      max_rating: 1500
+      max_solution_plies: 6
+      stockfish_path: /usr/games/stockfish
+      engine_depth: 8
+      engine_time_limit_s: 0.05
+      max_plies: 12
+      render_mode: vision
+      multi_image_per_step: true
+
+      format_reward: 0.05
+      legal_move_reward: 0.1
+      illegal_move_penalty: -0.5
+      mate_bonus: 2.0
+      solution_match_bonus: 0.5
+      advantage_bonus_max: 1.0
+      advantage_scale_cp: 300
+
+    chat_config:
+      # Qwen3 official sampling recipe (non-thinking).
+      temperature: 0.7
+      top_p: 0.8
+      max_tokens: 1024
+      # Non-OpenAI-standard kwargs go through extra_body. SGLang accepts:
+      #   - repetition_penalty: belt-and-suspenders against loops on long
+      #     repetitive prompts (1.05 is mild enough not to distort moves).
+      #   - chat_template_kwargs.enable_thinking=false: turns off Qwen3's
+      #     native thinking-tag injection so it doesn't conflict with our
+      #     prompt-driven <think>/<answer> format.
+      extra_body:
+        repetition_penalty: 1.05
+        chat_template_kwargs:
+          enable_thinking: false
+
+experiment:
+  dump_dir: ${fileroot}/default
+  default_max_turns: 6
+
+run:
+  backend: "sglang"
+  base_seed: 0
+  max_concurrent_jobs: 4
+  resume: skip_completed
+  live_summary: true

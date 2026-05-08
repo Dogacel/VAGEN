@@ -1,0 +1,47 @@
+# ─── Chess training puzzles ──────────────────────────────────────────
+# Train/val/eval YAMLs share the same `config:` block — diffs are limited
+# to n_envs, seed range, and response_length_per_turn.
+envs:
+  - name: Chess
+    n_envs: 10000
+    data_source: chess_puzzles
+    seed: [1, 10000, 1]                 # sample seeds in [1, 10000), each used at most once
+    max_turns: 6                         # cap on agent moves per puzzle
+    response_length_per_turn: 256
+
+    config:
+      # ----- Puzzle source (Lichess CSV) -----
+      # Download once:
+      #   curl -L https://database.lichess.org/lichess_db_puzzle.csv.zst \
+      #     | zstd -d > datasets/puzzles.csv
+      # The env refuses to silently fall back to the 4-puzzle bundled smoke
+      # set unless allow_bundled_smoke_set=True is set explicitly.
+      puzzles_csv: datasets/puzzles.csv
+      min_rating: 600
+      max_rating: 1500
+      max_solution_plies: 6
+
+      # ----- Engine -----
+      stockfish_path: /usr/games/stockfish
+      engine_depth: 8
+      engine_time_limit_s: 0.05
+
+      # ----- Episode -----
+      max_plies: 12
+      # Vision works after the verl patch in
+      #   verl/verl/experimental/agent_loop/agent_loop.py
+      # which uses image_processor() directly instead of round-tripping
+      # text through tokenizer.decode + processor(). multi_image_per_step
+      # is left at False (one image per step) — that's all PPO needs.
+      render_mode: vision
+
+      # ----- Reward shaping -----
+      # Per-step (every agent turn):
+      format_reward: 0.05
+      legal_move_reward: 0.1
+      illegal_move_penalty: -0.5
+      # Terminal (once when episode ends):
+      mate_bonus: 2.0
+      solution_match_bonus: 0.5         # × matched_solution_steps
+      advantage_bonus_max: 1.0          # ±, only on non-mate terminals
+      advantage_scale_cp: 300           # cp at which |advantage_bonus|=max

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Boot a local SGLang server with Qwen2.5-VL-3B and run the chess eval.
+# This is the "evaluate the base model before training" workflow.
+set -euo pipefail
+
+# ---------- Defaults / Paths ----------
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
+# Canonical root: <repo>/eval_runs/chess. Override via VAGEN_REPO if your
+# checkout is elsewhere.
+fileroot="${fileroot:-"${VAGEN_REPO:-$REPO_ROOT}/eval_runs/chess"}"
+# Qwen is a chat (non-reasoning) model — use config_chat.yaml so we don't
+# send reasoning_effort, which non-reasoning models reject. Override
+# CONFIG=... if you're evaluating a different Qwen variant.
+CONFIG="${CONFIG:-"$SCRIPT_DIR/../config_chat.yaml"}"
+PORT="${PORT:-30000}"
+LOG_DIR="${LOG_DIR:-"$SCRIPT_DIR/logs"}"
+mkdir -p "$LOG_DIR"
+
+# ---------- Model / Server Config ----------
+MODEL_NAME="${MODEL_NAME:-"qwen_25_vl_3b"}"
+MODEL_PATH="${MODEL_PATH:-"Qwen/Qwen2.5-VL-3B-Instruct"}"
+DP_SIZE="${DP_SIZE:-1}"
+TP_SIZE="${TP_SIZE:-1}"
+MEM_FRACTION="${MEM_FRACTION:-0.80}"
+
+DUMP_DIR="${DUMP_DIR:-"$fileroot/${MODEL_NAME}_baseline"}"
+mkdir -p "$DUMP_DIR"
+
+SERVER_LOG="${LOG_DIR}/${MODEL_NAME}_server.log"
+EVAL_LOG="${LOG_DIR}/${MODEL_NAME}_eval.log"
+
+# ---------- Launch Server ----------
+python3 -m sglang.launch_server \
+  --host 0.0.0.0 \
+  --log-level warning \
+  --port "${PORT}" \
+  --model-path "${MODEL_PATH}" \
+  --dp-size "${DP_SIZE}" \
+  --tp "${TP_SIZE}" \
+  --trust-remote-code \
+  --mem-fraction-static "${MEM_FRACTION}" \
+  >"${SERVER_LOG}" 2>&1 &
+SERVER_PID=$!
+
+# ---------- Cleanup ----------
+cleanup() {
+  kill "${SERVER_PID}" >/dev/null 2>&1 || true
+  wait "${SERVER_PID}" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+# ---------- Wait for server ----------
+# Reuse frozenlake's wait_for_server helper.
+source "${SCRIPT_DIR}/../../frozenlake/sglang/wait_for_server.sh"
+wait_for_server
+
+# ---------- Run Eval ----------
+python -m vagen.evaluate.run_eval --config "${CONFIG}" \
+  run.backend=sglang \
+  backends.sglang.base_url="http://127.0.0.1:${PORT}/v1" \
+  backends.sglang.model="${MODEL_PATH}" \
+  experiment.dump_dir="${DUMP_DIR}" \
+  fileroot="${fileroot}" \
+  "$@" \
+  2>&1 | tee "${EVAL_LOG}"

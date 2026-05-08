@@ -1,0 +1,34 @@
+# ─── Chess validation puzzles (held-out seeds) ───────────────────────
+# Same env config as train; difference is n_envs and the seed range.
+envs:
+  - name: Chess
+    n_envs: 200
+    data_source: chess_puzzles
+    seed: [10000, 12000, 1]             # held-out, no overlap with train
+    max_turns: 6
+    response_length_per_turn: 256
+
+    config:
+      # ----- Puzzle source (Lichess CSV) -----
+      puzzles_csv: datasets/puzzles.csv
+      min_rating: 600
+      max_rating: 1500
+      max_solution_plies: 6
+
+      # ----- Engine -----
+      stockfish_path: /usr/games/stockfish
+      engine_depth: 8
+      engine_time_limit_s: 0.05
+
+      # ----- Episode -----
+      max_plies: 12
+      render_mode: vision
+
+      # ----- Reward shaping (must mirror train_chess_vision.yaml) -----
+      format_reward: 0.05
+      legal_move_reward: 0.1
+      illegal_move_penalty: -0.5
+      mate_bonus: 2.0
+      solution_match_bonus: 0.5
+      advantage_bonus_max: 1.0
+      advantage_scale_cp: 300
